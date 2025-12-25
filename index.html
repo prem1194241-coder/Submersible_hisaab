@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ANUJ KUMAR - Auto Cloud</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root {
+            --primary: #2e7d32;
+            --secondary: #e8f5e9;
+            --danger: #d32f2f;
+            --blue: #1565C0;
+            --purple: #7B1FA2;
+            --glass: rgba(255, 255, 255, 0.98);
+        }
+
+        body { font-family: 'Helvetica', 'Arial', sans-serif; margin: 0; background: #f0f2f5; color: #333; }
+
+        /* Watermark */
+        .screen-watermark {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-45deg);
+            font-size: 12vw; font-weight: 900; color: #000; opacity: 0.05;
+            pointer-events: none; z-index: 9999; white-space: nowrap; user-select: none;
+        }
+
+        /* Layout */
+        .app { max-width: 800px; margin: 0 auto; min-height: 100vh; background: var(--glass); display: flex; flex-direction: column; position: relative; z-index: 1; box-shadow: 0 0 15px rgba(0,0,0,0.1); }
+
+        /* HEADER with Auto-Sync Status */
+        header { 
+            background: var(--primary); color: white; padding: 10px 15px; 
+            position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 5px rgba(0,0,0,0.2); 
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        
+        .sync-status {
+            font-size: 0.75rem; background: rgba(0,0,0,0.2); padding: 4px 10px; border-radius: 20px;
+            display: flex; align-items: center; gap: 5px; font-weight: bold;
+        }
+        .dot { height: 8px; width: 8px; border-radius: 50%; display: inline-block; }
+        .dot-green { background-color: #00E676; box-shadow: 0 0 5px #00E676; }
+        .dot-orange { background-color: #FF9100; animation: blink 1s infinite; }
+        .dot-red { background-color: #FF1744; }
+        @keyframes blink { 50% { opacity: 0.5; } }
+
+        /* Navigation */
+        .nav { display: flex; background: #fff; border-bottom: 1px solid #ccc; position: sticky; top: 55px; z-index: 99; }
+        .nav button { flex: 1; padding: 12px; border: none; background: transparent; font-weight: bold; font-size: 1rem; color: #555; cursor: pointer; transition: 0.2s; }
+        .nav button.active { color: var(--primary); border-bottom: 4px solid var(--primary); background: var(--secondary); }
+
+        .section { padding: 15px; display: none; }
+        .section.active { display: block; animation: fadeIn 0.3s; }
+        @keyframes fadeIn { from {opacity:0} to {opacity:1}}
+
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; color: #333; font-size: 0.9rem; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; box-sizing: border-box; background: #fff; }
+        .flex-row { display: flex; gap: 10px; }
+        
+        .btn { width: 100%; padding: 12px; border: none; border-radius: 6px; color: white; font-weight: bold; font-size: 1rem; margin-top: 5px; cursor: pointer; box-shadow: 0 2px 3px rgba(0,0,0,0.1); transition: 0.2s; }
+        .btn:active { transform: scale(0.98); }
+        .btn-green { background: var(--primary); }
+        .btn-blue { background: var(--blue); }
+        .btn-red { background: var(--danger); }
+        .btn-black { background: #333; }
+        .btn-wa { background: #25D366; }
+        .btn-purple { background: var(--purple); }
+
+        .card { background: #fff; border-left: 5px solid var(--primary); padding: 15px; margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: center; border: 1px solid #eee; cursor: pointer; border-radius: 4px; }
+        .badge { background: var(--danger); color: white; padding: 4px 10px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; }
+        .badge.paid { background: var(--primary); }
+
+        /* PDF Styles */
+        #ledger-content { background: white; width: 100%; box-sizing: border-box; position: relative; }
+        .pdf-only { display: none !important; }
+        .ledger-table { width: 100%; border-collapse: collapse; margin-top: 5px; font-size: 12px; color: #000; table-layout: fixed; border: 2px solid #000; page-break-inside: auto !important; }
+        .ledger-table tr { page-break-inside: avoid !important; page-break-after: auto !important; }
+        .ledger-table th, .ledger-table td { border: 1px solid #666; padding: 6px 8px; text-align: left; vertical-align: top; word-wrap: break-word; }
+        .ledger-table th { background-color: #eee; font-weight: bold; text-transform: uppercase; border-bottom: 2px solid #000; font-size: 11px; }
+        thead { display: table-header-group; } tfoot { display: table-footer-group; }
+        .col-date { width: 15%; } .col-desc { width: 45%; } .col-amt { width: 20%; text-align: right; }
+        .dr { color: #d32f2f; font-weight: bold; } .cr { color: #2e7d32; font-weight: bold; }
+        .total-row { background: #f9f9f9; font-weight: bold; border-top: 2px solid #000; }
+        .net-row { text-align: center; font-size: 14px; font-weight: 900; background: #fff; border-top: 2px solid #000; padding: 10px; }
+
+        /* PDF Mode */
+        .pdf-mode-active { padding: 20px 25px !important; background: #fff !important; color: #000 !important; position: relative; width: 700px !important; min-height: 1000px; box-sizing: border-box; }
+        .pdf-mode-active .noprint { display: none !important; }
+        .pdf-mode-active .pdf-only { display: block !important; }
+        .pdf-header-container { border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px; text-align: center; page-break-after: avoid; }
+        .pdf-brand { font-size: 26px; font-weight: 900; color: var(--primary); text-transform: uppercase; letter-spacing: 1px; margin: 0; }
+        .pdf-sub { font-size: 12px; color: #444; margin: 5px 0 0 0; }
+        .pdf-meta-box { display: flex; justify-content: space-between; align-items: flex-end; background: #f8f8f8; border: 1px solid #ccc; padding: 10px; margin-bottom: 15px; page-break-inside: avoid; }
+        .pdf-meta-left { font-size: 14px; } .pdf-meta-right { text-align: right; font-size: 12px; }
+        .pdf-watermark-print { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%) rotate(-45deg); font-size: 60px; font-weight: 900; color: rgba(0,0,0,0.05); white-space: nowrap; pointer-events: none; z-index: 0; border: 4px solid rgba(0,0,0,0.05); padding: 10px 40px; }
+        .pdf-footer { margin-top: 30px; display: flex; justify-content: space-between; padding-top: 10px; page-break-inside: avoid; }
+        .sign-box { text-align: center; width: 150px; border-top: 1px solid #000; padding-top: 5px; font-size: 12px; }
+
+        .modal { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:200; align-items:center; justify-content:center; }
+        .modal-box { background:white; padding:25px; width:90%; max-width:400px; border-radius:10px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+        
+        /* Auto Sync Banner */
+        #config-alert { background:#FFF3E0; color:#E65100; padding:10px; text-align:center; font-size:0.85rem; display:none; border-bottom:1px solid #FFE0B2; }
+    </style>
+</head>
+<body>
+
+<div class="screen-watermark">ANUJ KUMAR</div>
+
+<div class="app">
+    <header>
+        <div style="flex:1">
+            <h1 style="margin:0; font-size:1.2rem;">🚜 ANUJ KUMAR</h1>
+            <div class="sync-status" id="sync-badge" onclick="forceSync()">
+                <span class="dot dot-red" id="sync-dot"></span> <span id="sync-text">Offline Mode</span>
+            </div>
+        </div>
+        <button onclick="openSettings()" style="background:none; border:none; color:white; font-size:1.5rem; cursor:pointer;">⚙️</button>
+    </header>
+
+    <div id="config-alert">⚠️ Auto-Sync OFF. Click ⚙️ to setup GitHub Cloud.</div>
+
+    <div class="nav">
+        <button onclick="nav('home')" class="active" id="btn-home">🏠 होम</button>
+        <button onclick="nav('bill')" id="btn-bill">➕ बिल</button>
+        <button onclick="nav('pay')" id="btn-pay">💰 जमा</button>
+    </div>
+
+    <!-- HOME -->
+    <div id="home" class="section active">
+        <input type="text" id="search" placeholder="🔍 किसान खोजें..." onkeyup="renderDash()" style="width:100%; border: 2px solid var(--primary); margin-bottom:15px; padding:10px; box-sizing:border-box; border-radius:5px;">
+        <div id="list"></div>
+        <div style="margin-top:20px; text-align:center;">
+            <button class="btn btn-purple" onclick="downloadAppWithData()">💾 Save Offline Backup File</button>
+        </div>
+    </div>
+
+    <!-- BILL -->
+    <div id="bill" class="section">
+        <h3>➕ नया बिल (New Bill)</h3>
+        <div class="input-group"><label>किसान का नाम:</label><input type="text" id="bName" list="dl"></div>
+        <div class="input-group"><label>तारीख:</label><input type="date" id="bDate"></div>
+        <div class="flex-row">
+            <div style="flex:1"><label>शुरू समय:</label><input type="time" id="bStart"></div>
+            <div style="flex:1"><label>बंद समय:</label><input type="time" id="bEnd"></div>
+        </div>
+        <div class="input-group"><label>रेट (₹/hr):</label><input type="number" id="bRate" value="100"></div>
+        <button class="btn btn-green" onclick="addTx('BILL')">✅ बिल सेव करें (Auto Upload)</button>
+    </div>
+
+    <!-- PAY -->
+    <div id="pay" class="section">
+        <h3>💰 पैसा जमा (Payment)</h3>
+        <div class="input-group"><label>किसान का नाम:</label><input type="text" id="pName" list="dl"></div>
+        <div class="input-group"><label>तारीख:</label><input type="date" id="pDate"></div>
+        <div class="input-group"><label>राशि (₹):</label><input type="number" id="pAmt"></div>
+        <div class="input-group"><label>विवरण (Note):</label><input type="text" id="pDesc" placeholder="Optional..."></div>
+        <button class="btn btn-blue" onclick="addTx('PAY')">💰 जमा सेव करें (Auto Upload)</button>
+    </div>
+
+    <!-- LEDGER -->
+    <div id="ledger" class="section">
+        <button class="noprint" onclick="nav('home')" style="background:none; border:none; font-size:1.1rem; cursor:pointer; color:#000; margin-bottom:10px;">⬅ Back</button>
+        <div class="controls noprint">
+            <div class="flex-row" style="margin-bottom:15px;">
+                <button class="btn btn-green" style="margin:0; flex:1; font-size:0.9rem;" onclick="directAdd('BILL')">➕ बिल</button>
+                <button class="btn btn-blue" style="margin:0; flex:1; font-size:0.9rem;" onclick="directAdd('PAY')">💰 जमा</button>
+            </div>
+            <label>तारीख चुनें (Date Range):</label>
+            <div class="flex-row" style="margin-bottom:10px;">
+                <input type="date" id="dFrom" onchange="renderL()">
+                <input type="date" id="dTo" onchange="renderL()">
+            </div>
+            <div class="flex-row">
+                <button class="btn btn-black" style="margin:0; flex:1;" onclick="startPdfDownload()">📄 PDF</button>
+                <button class="btn btn-red" style="margin:0; flex:1;" onclick="delRange()">🗑️ Delete (Auto Sync)</button>
+            </div>
+             <div class="flex-row" style="margin-top:10px;">
+                 <button class="btn btn-wa" style="margin:0; flex:1;" onclick="shareWA()">📱 WhatsApp</button>
+                 <button class="btn btn-black" style="margin:0; flex:1;" onclick="delFull()">⚠️ Reset Full Account</button>
+            </div>
+        </div>
+
+        <div id="ledger-content">
+            <div class="pdf-only pdf-header-container">
+                <h1 class="pdf-brand">Anuj Kumar Submersible</h1>
+                <p class="pdf-sub">Address: Pali Khurd, District: Etawah | Mob: +91 8864986665</p>
+            </div>
+            <div class="pdf-only pdf-meta-box">
+                <div class="pdf-meta-left">
+                    To: <b id="rptName" style="font-size:18px;">Customer Name</b><br>Statement of Account
+                </div>
+                <div class="pdf-meta-right">Date: <span id="printDate"></span><br>Period: <span id="rptRange"></span></div>
+            </div>
+            <h2 id="uName" class="noprint" style="color:var(--primary); margin:0 0 5px 0;">User Name</h2>
+            <div id="uBal" class="noprint" style="font-weight:bold; font-size:1.1rem; margin-bottom:15px;"></div>
+            <div class="pdf-only pdf-watermark-print">ANUJ KUMAR</div>
+            <div id="table-container"></div>
+            <div class="pdf-only pdf-footer"><div class="sign-box">Customer Signature</div><div class="sign-box">Anuj Kumar</div></div>
+        </div>
+    </div>
+
+    <datalist id="dl"></datalist>
+
+    <!-- Edit Modal -->
+    <div id="modal" class="modal">
+        <div class="modal-box">
+            <h3>Edit Entry</h3>
+            <input type="hidden" id="eId">
+            <label>Date:</label><input type="date" id="eDate" style="margin-bottom:10px;">
+            <label>Amount:</label><input type="number" id="eAmt" style="margin-bottom:10px;">
+            <label>Desc:</label><input type="text" id="eDesc" style="margin-bottom:10px;">
+            <button class="btn btn-green" onclick="saveEdit()">Update (Auto Sync)</button>
+            <button class="btn btn-red" onclick="delEntry()">Delete (Auto Sync)</button>
+            <button class="btn" onclick="document.getElementById('modal').style.display='none'" style="background:#ccc; color:#000;">Cancel</button>
+        </div>
+    </div>
+
+    <!-- SETTINGS MODAL -->
+    <div id="settings-modal" class="modal">
+        <div class="modal-box">
+            <h3 style="color:var(--purple);">⚙️ Cloud Auto-Sync Setup</h3>
+            <label>GitHub Username:</label><input type="text" id="ghUser" placeholder="username" style="margin-bottom:10px;">
+            <label>Repository Name:</label><input type="text" id="ghRepo" placeholder="repository" style="margin-bottom:10px;">
+            <label>Token:</label><input type="password" id="ghToken" placeholder="ghp_token" style="margin-bottom:10px;">
+            <label>File Name:</label><input type="text" id="ghFile" value="data.json" placeholder="data.json" style="margin-bottom:10px;">
+            <button class="btn btn-purple" onclick="saveSettings()">💾 Enable Auto-Sync</button>
+            <button class="btn" onclick="document.getElementById('settings-modal').style.display='none'" style="background:#ccc; color:#000; margin-top:5px;">Close</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const hardcodedData = []; 
+    let db = JSON.parse(localStorage.getItem('agriDB')) || [];
+    if (db.length === 0 && hardcodedData.length > 0) {
+        db = hardcodedData;
+        localStorage.setItem('agriDB', JSON.stringify(db));
+    }
+
+    // --- AUTO SYNC LOGIC ---
+    let ghConfig = JSON.parse(localStorage.getItem('ghConfig')) || { user: '', repo: '', token: '', file: 'data.json' };
+    
+    // On Load: Check settings and Try to Pull
+    window.onload = function() {
+        updList(); renderDash(); 
+        updateSyncStatus("red", "Checking...");
+        if(ghConfig.user && ghConfig.token) {
+            pullFromCloud(true); // Silent pull on startup
+        } else {
+            updateSyncStatus("red", "Setup Required");
+            document.getElementById('config-alert').style.display='block';
+        }
+    };
+
+    function updateSyncStatus(color, text) {
+        const dot = document.getElementById('sync-dot');
+        const txt = document.getElementById('sync-text');
+        dot.className = `dot dot-${color}`;
+        txt.innerText = text;
+        
+        if(color === 'green') document.getElementById('config-alert').style.display='none';
+    }
+
+    // --- MAIN AUTO-SYNC FUNCTIONS ---
+    async function pushToCloud() {
+        if(!ghConfig.user || !ghConfig.token) return;
+        updateSyncStatus("orange", "Syncing...");
+        
+        const path = ghConfig.file || 'data.json';
+        const url = `https://api.github.com/repos/${ghConfig.user}/${ghConfig.repo}/contents/${path}`;
+        const content = btoa(unescape(encodeURIComponent(JSON.stringify(db))));
+        
+        try {
+            // 1. Get Latest SHA
+            let sha = null;
+            try {
+                const resp = await fetch(url, { headers: { 'Authorization': `token ${ghConfig.token}` } });
+                if (resp.ok) { const data = await resp.json(); sha = data.sha; }
+            } catch (e) {}
+
+            // 2. Upload
+            const putResp = await fetch(url, {
+                method: 'PUT',
+                headers: { 'Authorization': `token ${ghConfig.token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: "Auto-sync " + new Date().toISOString(), content: content, sha: sha })
+            });
+
+            if (putResp.ok) {
+                updateSyncStatus("green", "Online & Saved");
+            } else {
+                updateSyncStatus("red", "Sync Error");
+                console.log(await putResp.json());
+            }
+        } catch (error) {
+            updateSyncStatus("red", "Offline");
+        }
+    }
+
+    async function pullFromCloud(silent = false) {
+        if(!ghConfig.user || !ghConfig.token) return;
+        if(!silent) updateSyncStatus("orange", "Downloading...");
+
+        const path = ghConfig.file || 'data.json';
+        const url = `https://api.github.com/repos/${ghConfig.user}/${ghConfig.repo}/contents/${path}`;
+
+        try {
+            const resp = await fetch(url, { headers: { 'Authorization': `token ${ghConfig.token}` } });
+            if (resp.ok) {
+                const data = await resp.json();
+                const content = decodeURIComponent(escape(atob(data.content)));
+                db = JSON.parse(content);
+                localStorage.setItem('agriDB', JSON.stringify(db)); // Save locally
+                renderDash(); updList();
+                updateSyncStatus("green", "Online & Synced");
+                if(!silent) alert("Data Refreshed from Cloud!");
+            } else {
+                updateSyncStatus("red", "Cloud Empty");
+            }
+        } catch (error) {
+            updateSyncStatus("red", "Offline Mode");
+        }
+    }
+
+    function forceSync() {
+        if(confirm("Force Refresh Data from Cloud?")) pullFromCloud();
+    }
+
+    // --- CORE WRAPPERS ---
+    function saveAndSync() {
+        localStorage.setItem('agriDB', JSON.stringify(db));
+        pushToCloud(); // <-- AUTO SYNC TRIGGER
+    }
+
+    // --- STANDARD APP LOGIC ---
+    let curUser = '', netBal = 0;
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('bDate').value = today; document.getElementById('pDate').value = today;
+
+    function nav(id) { document.querySelectorAll('.section').forEach(e => e.classList.remove('active')); document.getElementById(id).classList.add('active'); document.querySelectorAll('.nav button').forEach(e => e.classList.remove('active')); if(id!=='ledger') document.getElementById('btn-'+id).classList.add('active'); if(id==='home') { document.getElementById('bName').readOnly=false; document.getElementById('bName').style.background='#fff'; document.getElementById('pName').readOnly=false; document.getElementById('pName').style.background='#fff'; renderDash(); } }
+    function tFmt(t) { if(!t) return ''; let [h, m] = t.split(':'); let ampm = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${m} ${ampm}`; }
+    
+    function addTx(type) {
+        let n, d, a, desc, st, et; const id = Date.now().toString();
+        if(type==='BILL'){ n=document.getElementById('bName').value.trim(); d=document.getElementById('bDate').value; let s=document.getElementById('bStart').value, e=document.getElementById('bEnd').value; let r=parseFloat(document.getElementById('bRate').value); if(!n||!s||!e) return alert("Fill all details"); let t1=new Date(`2000-01-01 ${s}`), t2=new Date(`2000-01-01 ${e}`); if(t2<t1) t2.setDate(t2.getDate()+1); let m=(t2-t1)/60000; a=Math.round((m/60)*r); st=s; et=e; desc=`${Math.floor(m/60)}h ${m%60}m Water`; document.getElementById('bStart').value=''; document.getElementById('bEnd').value=''; } 
+        else { n=document.getElementById('pName').value.trim(); d=document.getElementById('pDate').value; a=parseFloat(document.getElementById('pAmt').value); desc=document.getElementById('pDesc').value||"Payment"; if(!n||!a) return alert("Fill details"); document.getElementById('pAmt').value=''; document.getElementById('pDesc').value=''; }
+        db.push({id, n, d, type, a, desc, st, et, ts:Date.now()}); 
+        saveAndSync(); // AUTO SAVE
+        updList(); alert("Saved & Syncing..."); if(curUser===n) openL(n); else nav('home');
+    }
+
+    function directAdd(type) { if(type==='BILL') { document.getElementById('bName').value=curUser; document.getElementById('bName').readOnly=true; document.getElementById('bName').style.background='#e8f5e9'; nav('bill'); } else { document.getElementById('pName').value=curUser; document.getElementById('pName').readOnly=true; document.getElementById('pName').style.background='#e3f2fd'; nav('pay'); } }
+    
+    function renderDash() {
+        const q = document.getElementById('search').value.toLowerCase(); const l = document.getElementById('list'); l.innerHTML=''; const bal = {};
+        db.forEach(t => { if(!bal[t.n])bal[t.n]=0; t.type==='BILL'?bal[t.n]+=t.a:bal[t.n]-=t.a; });
+        Object.keys(bal).sort().forEach(n => { if(n.toLowerCase().includes(q)) { l.innerHTML += `<div class="card" onclick="openL('${n}')"><b style="font-size:1.1rem;">👤 ${n}</b> <span class="badge ${bal[n]<=0?'paid':''}">${bal[n]>0?'Due: '+bal[n]:'Adv: '+Math.abs(bal[n])}</span></div>`; } });
+    }
+
+    function openL(name) { curUser = name; document.getElementById('uName').innerText = name; nav('ledger'); document.getElementById('dFrom').value=''; document.getElementById('dTo').value=''; renderL(); }
+    
+    function renderL() {
+        const f = document.getElementById('dFrom').value; const t = document.getElementById('dTo').value;
+        document.getElementById('rptName').innerText = curUser; document.getElementById('printDate').innerText = new Date().toLocaleDateString('en-IN'); document.getElementById('rptRange').innerText = f ? `${fmt(f)} to ${fmt(t)}` : "All Time";
+        let data = db.filter(x => x.n === curUser); data.sort((a,b) => new Date(a.d)-new Date(b.d));
+        let h = `<table class="ledger-table"><thead><tr><th class="col-date">Date</th><th class="col-desc">Description</th><th class="col-amt dr">Bill</th><th class="col-amt cr">Pay</th><th class="noprint" style="width:10%">Edit</th></tr></thead><tbody>`;
+        let tb=0, tp=0;
+        data.forEach(x => {
+            if((f && x.d < f) || (t && x.d > t)) return;
+            const isB = x.type==='BILL'; let timeInfo = (isB && x.st && x.et) ? `<br><small style="color:#555;">⏰ ${tFmt(x.st)}-${tFmt(x.et)}</small>` : '';
+            h += `<tr><td>${fmt(x.d)}</td><td><b>${x.desc}</b>${timeInfo}</td><td class="dr" style="text-align:right;">${isB?x.a:'-'}</td><td class="cr" style="text-align:right;">${!isB?x.a:'-'}</td><td class="noprint"><button onclick="edit('${x.id}')" style="border:1px solid #ccc; background:#fff;">✏️</button></td></tr>`;
+            if(isB) tb+=x.a; else tp+=x.a;
+        });
+        netBal = tb-tp; document.getElementById('uBal').innerText = netBal>0 ? `Net Due: ₹${netBal}` : `Advance: ₹${Math.abs(netBal)}`; document.getElementById('uBal').style.color = netBal>0 ? '#d32f2f' : '#2e7d32';
+        h += `<tr class="total-row"><td colspan="2" style="text-align:right;">Total</td><td class="dr" style="text-align:right;">${tb}</td><td class="cr" style="text-align:right;">${tp}</td><td class="noprint"></td></tr><tr class="net-row"><td colspan="5">NET PAYABLE: ₹${netBal}</td></tr></tbody></table>`;
+        document.getElementById('table-container').innerHTML = h;
+    }
+
+    function startPdfDownload() { dlPdf(false); }
+    function dlPdf(isDel) {
+        return new Promise((res) => {
+            if(typeof html2pdf === 'undefined') { alert("Internet Error: PDF library not loaded."); res(false); return; }
+            const source = document.getElementById('ledger-content'); if(document.querySelectorAll('.ledger-table tbody tr').length < 2) { if(!isDel) alert("No Data for PDF"); res(true); return; }
+            if(isDel) alert("Generating Backup PDF... Please wait.");
+            const clone = source.cloneNode(true); const container = document.createElement('div'); container.id = 'temp-pdf-container'; container.style.position = 'absolute'; top: '0'; left: '0'; width: '700px'; zIndex: '99999'; clone.classList.add('pdf-mode-active'); container.appendChild(clone); document.body.appendChild(container);
+            const opt = { margin: [0.2, 0.2, 0.2, 0.2], filename: `${curUser}_${isDel?'BACKUP':'Invoice'}.pdf`, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2, useCORS: true, scrollY: 0, letterRendering: true }, jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css', 'legacy'] } };
+            html2pdf().set(opt).from(clone).save().then(() => { document.body.removeChild(container); res(true); }).catch(err => { console.error(err); alert("PDF Failed."); if(document.getElementById('temp-pdf-container')) document.body.removeChild(container); res(false); });
+        });
+    }
+
+    function shareWA() { window.open(`https://wa.me/?text=${encodeURIComponent(`नमस्ते ${curUser},\nआपका पानी/सिंचाई का कुल बकाया (Net Due) *₹${netBal}* है।\nकृपया भुगतान करें।\n- Anuj Kumar Submersible`)}`, '_blank'); }
+    function downloadAppWithData() { if(!confirm("⚠️ Download NEW copy with data?")) return; let html = document.documentElement.outerHTML; const newStr = `const hardcodedData = ${JSON.stringify(db)}; // <--- DATA_HERE`; html = html.replace(/const hardcodedData = \[\]; \/\/ <--- DATA_HERE/, newStr); const blob = new Blob([html], {type: 'text/html'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Anuj_Manager_Data_${new Date().toISOString().split('T')[0]}.html`; document.body.appendChild(a); a.click(); document.body.removeChild(a); }
+    function delRange() { const f = document.getElementById('dFrom').value; const t = document.getElementById('dTo').value; if(!f || !t) return alert("Select Dates!"); if(confirm(`Delete range ${fmt(f)} to ${fmt(t)}?`)) { dlPdf(true).then((ok) => { if(ok) { setTimeout(() => { db = db.filter(x => !(x.n === curUser && x.d >= f && x.d <= t)); saveAndSync(); renderL(); alert("Deleted & Synced!"); }, 1000); }}); } }
+    function delFull() { if(confirm("Delete FULL account for " + curUser + "?")) { document.getElementById('dFrom').value=''; document.getElementById('dTo').value=''; renderL(); setTimeout(() => { dlPdf(true).then((ok) => { if(ok) { setTimeout(() => { db = db.filter(x => x.n !== curUser); saveAndSync(); nav('home'); alert("Deleted & Synced!"); }, 1000); }}); }, 500); } }
+    function updList(){ const dl=document.getElementById('dl'); dl.innerHTML=''; [...new Set(db.map(x=>x.n))].forEach(n=>dl.innerHTML+=`<option value="${n}">`); }
+    function fmt(d){ return d.split('-').reverse().join('/'); }
+    let eid=null;
+    function edit(id){ const t=db.find(x=>x.id===id); if(!t)return; eid=id; document.getElementById('eId').value=id; document.getElementById('eDate').value=t.d; document.getElementById('eAmt').value=t.a; document.getElementById('eDesc').value=t.desc; document.getElementById('modal').style.display='flex'; }
+    function saveEdit(){ const i=db.findIndex(x=>x.id===eid); if(i>-1){ db[i].d=document.getElementById('eDate').value; db[i].a=parseFloat(document.getElementById('eAmt').value); db[i].desc=document.getElementById('eDesc').value; saveAndSync(); renderL(); document.getElementById('modal').style.display='none'; } }
+    function delEntry(){ if(confirm("Del?")){ db=db.filter(x=>x.id!==eid); saveAndSync(); renderL(); document.getElementById('modal').style.display='none'; } }
+
+    function openSettings() {
+        document.getElementById('ghUser').value = ghConfig.user;
+        document.getElementById('ghRepo').value = ghConfig.repo;
+        document.getElementById('ghToken').value = ghConfig.token;
+        document.getElementById('ghFile').value = ghConfig.file || 'data.json';
+        document.getElementById('settings-modal').style.display = 'flex';
+    }
+    function saveSettings() {
+        ghConfig.user = document.getElementById('ghUser').value.trim();
+        ghConfig.repo = document.getElementById('ghRepo').value.trim();
+        ghConfig.token = document.getElementById('ghToken').value.trim();
+        let fname = document.getElementById('ghFile').value.trim();
+        if(!fname.endsWith('.json')) fname += '.json';
+        ghConfig.file = fname;
+        localStorage.setItem('ghConfig', JSON.stringify(ghConfig));
+        alert("Settings Saved! App will auto-sync now.");
+        document.getElementById('settings-modal').style.display = 'none';
+        pullFromCloud(); // Auto load first time
+    }
+</script>
+</body>
+</html>
